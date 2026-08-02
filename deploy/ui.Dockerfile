@@ -12,8 +12,9 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 
-# Install deps first (cached layer).
-COPY package.json pnpm-lock.yaml* ./
+# Install deps first (cached layer). pnpm-workspace.yaml carries allowBuilds
+# (esbuild/lightningcss/unrs-resolver) so their postinstall scripts run.
+COPY package.json pnpm-lock.yaml* pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile || pnpm install
 
 # Build the app. TanStack Start emits a node server under dist/.
@@ -32,7 +33,8 @@ COPY package.json pnpm-lock.yaml* ./
 RUN corepack enable && corepack prepare pnpm@latest --activate \
  && (pnpm install --frozen-lockfile --prod || pnpm install --prod)
 COPY --from=build /app/dist ./dist
+# Launcher that mounts the build's default fetch handler on Node's http server.
+COPY deploy/server-launcher.mjs ./deploy/server-launcher.mjs
 
-# TanStack Start's default node-server entrypoint (dist/server/server.js).
 EXPOSE 3000
-CMD ["node", "dist/server/server.js"]
+CMD ["node", "deploy/server-launcher.mjs"]
