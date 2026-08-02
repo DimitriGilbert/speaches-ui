@@ -26,6 +26,18 @@ export interface TranscriptionResponse {
   text: string
 }
 
+/** A single TTS voice, as returned by /v1/audio/voices. */
+export interface VoiceItem {
+  id: string
+  name: string
+  language: string
+  gender: string
+}
+export interface VoiceListResponse {
+  object: 'list'
+  voices: VoiceItem[]
+}
+
 /** Poll /api/health → { ok }. */
 export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
   const res = await fetch('/api/health', { signal })
@@ -104,4 +116,14 @@ export async function fetchRealtimeUrl(
   if (!res.ok) throw new Error('failed to resolve realtime URL')
   const body = (await res.json()) as { url: string }
   return body.url
+}
+
+/** GET /api/voices → all TTS voices across all downloaded TTS models. */
+export async function fetchVoices(signal?: AbortSignal): Promise<VoiceListResponse> {
+  const res = await fetch('/api/voices', { signal })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.error ?? `failed to load voices (${res.status})`)
+  }
+  return (await res.json()) as VoiceListResponse
 }

@@ -4,6 +4,7 @@ import { Copy, Mic, Square, Upload, Check } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '#/components/ui/button'
+import { Input } from '#/components/ui/input'
 import { Textarea } from '#/components/ui/textarea'
 import { Label } from '#/components/ui/label'
 import { ModelSelect } from '#/components/model-select'
@@ -127,12 +128,11 @@ export function TranscribePanel() {
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="stt-lang">Language (optional)</Label>
-          <input
+          <Input
             id="stt-lang"
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
             placeholder="auto"
-            className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
           />
         </div>
       </div>

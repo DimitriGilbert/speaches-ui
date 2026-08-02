@@ -5,8 +5,8 @@
  * polls every 10s; models are fetched once and cached (manually refetchable).
  */
 import { useQuery } from '@tanstack/react-query'
-import { fetchHealth, fetchModels } from '#/lib/client'
-import type { ModelListItem } from '#/lib/client'
+import { fetchHealth, fetchModels, fetchVoices } from '#/lib/client'
+import type { ModelListItem, VoiceItem } from '#/lib/client'
 import { isTaskModel } from '#/lib/models'
 
 /** Server health, polled every 10s for the header badge. */
@@ -38,4 +38,15 @@ export function useModels() {
   })
 }
 
-export type { ModelListItem }
+/** All TTS voices across downloaded TTS models (id/name/language/gender). */
+export function useVoices() {
+  return useQuery({
+    queryKey: ['voices'],
+    queryFn: ({ signal }) => fetchVoices(signal),
+    staleTime: 5 * 60_000,
+    retry: 1,
+    select: (data) => data.voices ?? [],
+  })
+}
+
+export type { ModelListItem, VoiceItem }

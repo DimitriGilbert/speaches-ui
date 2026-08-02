@@ -7,27 +7,33 @@ import { Button } from '#/components/ui/button'
 import { Textarea } from '#/components/ui/textarea'
 import { Label } from '#/components/ui/label'
 import { ModelSelect } from '#/components/model-select'
-import { useModels } from '#/hooks/use-speaches'
+import { VoiceSelect } from '#/components/voice-select'
+import { useModels, useVoices } from '#/hooks/use-speaches'
 import { postSpeak } from '#/lib/client'
-
-/** A few well-known Kokoro voices for the picker; Speaches accepts any id. */
-const COMMON_VOICES = ['af_heart', 'af_bella', 'am_adam', 'bf_emma', 'bm_george']
 
 export function SpeakPanel() {
   const models = useModels()
+  const voicesQuery = useVoices()
+  const voices = voicesQuery.data ?? []
   const [model, setModel] = useState('')
-  const [voice, setVoice] = useState('af_heart')
+  const [voice, setVoice] = useState('')
   const [input, setInput] = useState('')
 
   const audioUrlRef = useRef<string | null>(null)
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
 
-  // Pick a sensible default TTS model once the list loads.
+  // Pick a sensible default TTS model + voice once the lists load.
   useEffect(() => {
     if (!model && models.data?.tts.length) {
       setModel(models.data.tts[0]?.id ?? '')
     }
   }, [models.data?.tts, model])
+
+  useEffect(() => {
+    if (!voice && voices.length) {
+      setVoice(voices[0]?.id ?? '')
+    }
+  }, [voices, voice])
 
   // Revoke the previous object URL when it changes / on unmount.
   useEffect(() => {
@@ -80,22 +86,14 @@ export function SpeakPanel() {
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="tts-voice">Voice</Label>
-          <select
+          <VoiceSelect
             id="tts-voice"
             value={voice}
-            onChange={(e) => setVoice(e.target.value)}
-            className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
-          >
-            {COMMON_VOICES.map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-            {/* keep a custom voice selected even if not in the common list */}
-            {voice && !COMMON_VOICES.includes(voice) ? (
-              <option value={voice}>{voice}</option>
-            ) : null}
-          </select>
+            onChange={setVoice}
+            voices={voices}
+            loading={voicesQuery.isLoading}
+            placeholder="Voice"
+          />
         </div>
       </div>
 

@@ -3,6 +3,7 @@ import { Copy, Mic, Square, Check } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '#/components/ui/button'
+import { Input } from '#/components/ui/input'
 import { Label } from '#/components/ui/label'
 import { ModelSelect } from '#/components/model-select'
 import { useModels } from '#/hooks/use-speaches'
@@ -166,13 +167,12 @@ export function LivePanel() {
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="live-lang">Language (optional)</Label>
-          <input
+          <Input
             id="live-lang"
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
             disabled={live}
             placeholder="auto"
-            className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
           />
         </div>
       </div>
