@@ -1,0 +1,5 @@
+# CPU override for the prod stack.
+#   docker compose -f deploy/compose.yaml -f deploy/compose.cpu.yaml up -d
+services:
+  speaches:
+    image: ghcr.io/speaches-ai/speaches:latest-cpu

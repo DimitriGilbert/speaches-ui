@@ -1,0 +1,33 @@
+# Dev/build sandbox for speaches-ui (NOT the prod stack — see ./deploy/).
+#
+# Per-project isolation template (adapted from a per-project isolation template).
+# Agents edit files on the host (fast, git-native); EVERY dependency install /
+# build / test / run happens inside this container via:
+#
+#   docker compose run --rm app <command>
+#
+# Examples:
+#   docker compose run --rm app pnpm install
+#   docker compose run --rm -p 4180:4180 app pnpm dev   # publish dev port 4180
+#   docker compose run --rm app pnpm check-types
+#   docker compose run --rm app pnpm build
+
+services:
+  app:
+    build: .
+    # bind-mount the project RW so the agent edits the same files you see
+    volumes:
+      - ./:/workspace
+      # pnpm store persists across runs WITHOUT polluting the repo (lives at /pnpm-store).
+      - pnpm-store:/pnpm-store
+    working_dir: /workspace
+    # run as the host user so files aren't root-owned (node uid 1000)
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      - PNPM_HOME=/pnpm-store
+    # keep an interactive-capable entrypoint
+    init: true
+    command: sleep infinity
+
+volumes:
+  pnpm-store:

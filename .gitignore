@@ -1,0 +1,17 @@
+# deps / build
+node_modules/
+.pnpm-store/
+dist/
+.tanstack/
+*.tsbuildinfo
+
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# os / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/

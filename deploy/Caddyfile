@@ -1,0 +1,26 @@
+# Single-origin reverse proxy for the speaches-ui prod stack.
+#
+# The phone browser talks to exactly one host: Caddy on :80 (published as
+# :8080 on the host). Caddy routes:
+#   /v1/*            -> speaches:8000   (REST API + WebSocket /v1/realtime)
+#   everything else  -> ui:3000         (TanStack Start server)
+#
+# This keeps CORS off the table and lets the realtime WS go through the proxy.
+# Front Caddy with Tailscale Serve or a Cloudflare Tunnel for real TLS at
+# deploy time; for LAN use http://<your-server>:8080 is fine.
+
+:80 {
+	# Speaches OpenAI-compatible API + realtime websocket.
+	@speaches path /v1/*
+	reverse_proxy @speaches speaches:8000 {
+		# Required so the WS upgrade for /v1/realtime is honoured.
+		flush_interval -1
+	}
+
+	# Speaches health & direct server endpoints (optional, handy for ops).
+	@health path /health
+	reverse_proxy @health speaches:8000
+
+	# The web UI (TanStack Start node server).
+	reverse_proxy ui:3000
+}
