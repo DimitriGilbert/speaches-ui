@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Download, Volume2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -8,13 +8,11 @@ import { Textarea } from '#/components/ui/textarea'
 import { Label } from '#/components/ui/label'
 import { ModelSelect } from '#/components/model-select'
 import { VoiceSelect } from '#/components/voice-select'
-import { useModels, useVoices } from '#/hooks/use-speaches'
+import { useModels } from '#/hooks/use-speaches'
 import { postSpeak } from '#/lib/client'
 
 export function SpeakPanel() {
   const models = useModels()
-  const voicesQuery = useVoices()
-  const voices = voicesQuery.data ?? []
   const [model, setModel] = useState('')
   const [voice, setVoice] = useState('')
   const [input, setInput] = useState('')
@@ -22,18 +20,30 @@ export function SpeakPanel() {
   const audioUrlRef = useRef<string | null>(null)
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
 
-  // Pick a sensible default TTS model + voice once the lists load.
-  useEffect(() => {
-    if (!model && models.data?.tts.length) {
-      setModel(models.data.tts[0]?.id ?? '')
-    }
-  }, [models.data?.tts, model])
+  // Voices belong to a *model* — derive them from the selected model's own
+  // voices[] (sourced from /v1/models), NOT a flat global list. This keeps
+  // Kokoro voices from showing under Piper and vice-versa.
+  const ttsModels = models.data?.tts ?? []
+  const selectedModel = useMemo(
+    () => ttsModels.find((m) => m.id === model),
+    [ttsModels, model],
+  )
+  const voices = selectedModel?.voices ?? []
 
+  // Pick a sensible default TTS model once the list loads.
   useEffect(() => {
-    if (!voice && voices.length) {
-      setVoice(voices[0]?.id ?? '')
+    if (!model && ttsModels.length) {
+      setModel(ttsModels[0]?.id ?? '')
     }
-  }, [voices, voice])
+  }, [ttsModels, model])
+
+  // When the model changes, reset the voice to that model's first voice (the
+  // previous voice is almost certainly invalid for the new model).
+  useEffect(() => {
+    const first = voices[0]?.id ?? ''
+    setVoice((current) => (voices.some((v) => v.id === current) ? current : first))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model])
 
   // Revoke the previous object URL when it changes / on unmount.
   useEffect(() => {
@@ -79,7 +89,7 @@ export function SpeakPanel() {
             id="tts-model"
             value={model}
             onChange={setModel}
-            models={models.data?.tts ?? []}
+            models={ttsModels}
             loading={models.isLoading}
             placeholder="Speech model"
           />
@@ -91,7 +101,7 @@ export function SpeakPanel() {
             value={voice}
             onChange={setVoice}
             voices={voices}
-            loading={voicesQuery.isLoading}
+            loading={models.isLoading}
             placeholder="Voice"
           />
         </div>

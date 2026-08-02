@@ -3,9 +3,12 @@
  *
  * These run against our same-origin /api/* proxy routes. The health badge
  * polls every 10s; models are fetched once and cached (manually refetchable).
+ *
+ * Voices are NOT fetched separately — each TTS model in /v1/models carries its
+ * own `voices[]`, so the UI derives the voice list from the selected model.
  */
 import { useQuery } from '@tanstack/react-query'
-import { fetchHealth, fetchModels, fetchVoices } from '#/lib/client'
+import { fetchHealth, fetchModels } from '#/lib/client'
 import type { ModelListItem, VoiceItem } from '#/lib/client'
 import { isTaskModel } from '#/lib/models'
 
@@ -35,17 +38,6 @@ export function useModels() {
       const tts = all.filter((m) => isTaskModel(m, 'text-to-speech'))
       return { stt, tts, all }
     },
-  })
-}
-
-/** All TTS voices across downloaded TTS models (id/name/language/gender). */
-export function useVoices() {
-  return useQuery({
-    queryKey: ['voices'],
-    queryFn: ({ signal }) => fetchVoices(signal),
-    staleTime: 5 * 60_000,
-    retry: 1,
-    select: (data) => data.voices ?? [],
   })
 }
 
