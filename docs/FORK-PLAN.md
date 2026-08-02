@@ -1,92 +1,67 @@
 # Speaches Voice-Cloning Plan — add a TTS executor (Chatterbox first)
 
-> **Goal:** add a voice-cloning TTS backend to Speaches, upstreamed as a PR if
-> possible (the maintainer resumed semi-active development, ref §622), fork only
-> if rejected. Chatterbox is the target — MIT-licensed, beats ElevenLabs,
-> 23+ languages, has voice cloning, and is already requested upstream (#596/#556).
+> **Goal:** add a voice-cloning TTS backend to Speaches by **copying an existing
+> torch-TTS executor as the scaffold**, not by writing from scratch. Upstream the
+> result as a PR (#596/#556 already request it; maintainer is active again per
+> #622); fall back to a published fork only if it stalls.
 
-This plan replaces the earlier one. **That one was wrong**: it was based on the
+This plan replaces two earlier wrong versions. The first was built on the
 **obsolete** `if/elif` architecture from the stale `latest-cpu` docker image.
-Master has been **substantially refactored** into a clean `Executor` registry.
-This plan is derived from reading **current master + two community forks** that
-already add new TTS executors the same way. Every path/pattern below is real.
+The second hand-waved "model on pocket_tts" without committing to it. **This
+one says: literally copy `pocket_tts.py`, rename, swap the library, write one
+cloning call.** All reference files are **vendored into this repo** at
+`docs/reference/` (read them directly — no /tmp paths, no clones needed).
 
 ---
 
-## 0. What I actually found (the audit I should have done first)
+## 0. Exact source revisions (pinned)
 
-### Upstream `speaches-ai/speaches` (current master)
-- **Refactored architecture** — no more per-backend `if/elif` in `speech.py`.
-  Executors are now single files under `src/speaches/executors/`, wired through a
-  typed `Executor` registry. Backends today: `whisper`, `parakeet`, `piper`,
-  `kokoro`, `silero_vad_v5`, `wespeaker_speaker_embedding`, `pyannote_diarization`.
-- **Per-task TTL config already exists**: `config.stt_model_ttl`,
-  `config.tts_model_ttl`, `config.vad_model_ttl` (the earlier plan said to add
-  this — it's already done).
-- **FunASR PR #658** (open, mergeable) is a complete reference for adding a new
-  backend against the current architecture.
-- **Maintainer (fedirz) resumed semi-active dev** per issue #622 — PRs have a path
-  to merge.
+| Source | Repo | Branch | Commit (SHA) | Cloned |
+|---|---|---|---|---|
+| Upstream | `speaches-ai/speaches` | `master` | `993994f7984bf3fe9655b267448328cf66fccb42` (2026-04-17) | /tmp/speaches-upstream |
+| **Base fork (start here)** | `longregen/speaches` | `master` | `65de3b9b665fa2eb08a84198bffac86d47a141eb` (2026-05-04) | /tmp/speaches-longregen |
+| Reference fork (voxtral) | `dograh-hq/speaches` | `master` | `52ffcff780fb16cd3b4270fbe23cf08b798ac98c` (2026-03-29) | /tmp/speaches-dograh |
+| Chatterbox lib | `resemble-ai/chatterbox` | `master` | (default branch) | — |
 
-### Community forks (already did the integration work for other TTS backends)
-- **`longregen/speaches`** — keeps up-to-date + adds: `kokoro_pytorch.py`,
-  `pocket_tts.py` (cloning-capable), `qwen3_tts.py`. **Best reference for a
-  torch-based TTS executor + the optional-import registration pattern.**
-- **`dograh-hq/speaches`** — adds `voxtral.py` / `voxtral_mini.py` (Voxtral does
-  voice cloning), vllm runtime, websocket streaming.
+**Start branch from `longregen/speaches@65de3b9`**, not upstream master. Reason:
+longregen already added the optional-import executor wiring, the per-backend
+config plumbing, and keeps deps current. You inherit the pattern instead of
+porting it. Then rebase onto upstream master before opening the PR.
 
-### What does NOT exist anywhere (the actual gap)
-- **No XTTS v2, Chatterbox, GPT-SoVITS, F5-TTS, OpenVoice, MeloTTS, Fish, Orpheus,
-  CosyVoice executor** in upstream or any fork I cloned. Two open issues request
-  Chatterbox: **#596** "Add support for Chatterbox TTS (multilingual)" and **#556**.
-- → **The cloning work genuinely needs doing.** But it's smaller than the old plan
-  implied, because the architecture now makes it a ~1-file + ~10-line job.
+> `/tmp/speaches-*` clones are session-local. The actual files you need are
+> **vendored in `docs/reference/`** (next section) so they survive.
 
-### Backend choice: **Chatterbox** (replacing the earlier XTTS-first pick)
-| | XTTS v2 (old pick) | **Chatterbox** (new pick) |
+---
+
+## 1. Reference files — vendored in this repo (read these, they ARE the answer)
+
+`docs/reference/` contains the exact source to copy/adapt. Do not re-derive.
+
+| File | Origin | Role |
 |---|---|---|
-| Cloning | ✅ 3–6s sample | ✅ (beat ElevenLabs in blind test) |
-| Languages | 17+ | **23+** |
-| License | CPML (non-commercial) | **MIT** (fully permissive) |
-| CPU | official CPU support | works; heavier than Kokoro |
-| Upstream demand | none | **requested (#596, #556)** |
-| Quality | gold standard | reportedly surpasses XTTS |
+| **`longregen-pocket_tts.py`** | longregen@65de3b9 | **THE SCAFFOLD.** Copy → rename `chatterbox.py`. It's a complete torch TTS executor behind the optional-import pattern: Model/Voice types, Registry, `BaseModelManager` subclass, `handle_speech_request`, registration singletons. |
+| `longregen-kokoro_pytorch.py` | longregen@65de3b9 | Second torch-TTS example (lighter; uses `SUPPORTED_MODELS` set matching — useful if Chatterbox has multiple model ids). |
+| `longregen-registry.py` | longregen@65de3b9 | **THE WIRING.** `shared/registry.py` showing exactly where/how pocket_tts/kokoro_pytorch/qwen3 get conditionally registered. Your ~10-line edit goes here, mirroring pocket_tts. |
+| `upstream-base_model_manager.py` | upstream@993994f | `SelfDisposingModel[T]` + `BaseModelManager[T]` ABC — the base you subclass (read-only; don't modify). |
+| `upstream-handler_protocol.py` | upstream@993994f | `SpeechRequest` / `SpeechHandler` — the protocol your handler implements. |
+| `upstream-executor.py` | upstream@993994f | `Executor[Manager, Registry]` dataclass — the registration unit. |
 
-MIT license also means a clean **upstream PR** story — no CPML friction. XTTS v2
-remains a fine Phase 2 if you want a second cloner.
+### What pocket_tts does NOT give you (be honest)
+pocket_tts is **not** a cloning executor — `get_state_for_audio_prompt(request.voice)`
+takes a *preset voice name*, not an audio sample. So pocket_tts is the **scaffold**
+(registry/manager/handler/registration) but the **clone-from-sample call is the one
+piece you write new**. That call is a single line — see §3.
 
 ---
 
-## 1. The new architecture (read these files first — they ARE the template)
+## 2. The actual integration is two edits
 
-```
-src/speaches/
-├── executors/
-│   ├── shared/
-│   │   ├── base_model_manager.py   ← SelfDisposingModel[T] + BaseModelManager[T] (ABC)
-│   │   ├── executor.py             ← Executor[Manager, Registry] dataclass
-│   │   ├── handler_protocol.py     ← SpeechRequest, SpeechHandler protocol
-│   │   └── registry.py             ← ExecutorRegistry: wires every backend
-│   ├── kokoro.py                   ← ONNX TTS (reference)
-│   ├── piper.py                    ← ONNX TTS (reference)
-│   └── kokoro_pytorch.py           ← (longregen fork) torch TTS — BEST cloning template
-└── config.py                       ← Config(BaseSettings): stt_model_ttl, tts_model_ttl, …
-```
+**Edit 1 — new file `src/speaches/executors/chatterbox.py`** (copy of
+`docs/reference/longregen-pocket_tts.py`, renamed + library-swapped). See §3.
 
-### The four pieces of an executor (single file, e.g. `executors/chatterbox.py`)
-1. **Model + Voice pydantic types** — `ChatterboxModel(Model)` with `voices[]`,
-   `ChatterboxModelVoice` with `id`/`name`.
-2. **`ModelRegistry` subclass** — `list_remote_models()`, `list_local_models()`,
-   `get_model_files()`, `download_model_files()`. Use `SUPPORTED_MODELS` set +
-   `HfModelFilter` exactly like `kokoro_pytorch.py` does.
-3. **`BaseModelManager[T]` subclass** — implement `_load_fn(model_id)` (load the
-   library object) and `handle_speech_request(request) -> SpeechResponse`
-   (generator yielding `Audio`). Decorate handler with `@traced_generator()`.
-   `load_model()`/refcount/TTL come free from the base class.
-4. **Module-level singletons** — `chatterbox_model_registry = ...`.
-
-### Registration (the only edit to existing files): `shared/registry.py`
-Copy longregen's optional-import pattern verbatim:
+**Edit 2 — `src/speaches/executors/shared/registry.py`**: copy the pocket_tts
+block from `docs/reference/longregen-registry.py` and rename `pocket_tts`→
+`chatterbox`:
 ```python
 CHATTERBOX_AVAILABLE = False
 try:
@@ -94,9 +69,7 @@ try:
     CHATTERBOX_AVAILABLE = True
 except ImportError:
     pass
-```
-then in `ExecutorRegistry.__init__`:
-```python
+# …in ExecutorRegistry.__init__:
 self._chatterbox_executor: Executor | None = None
 if CHATTERBOX_AVAILABLE:
     self._chatterbox_executor = Executor[ChatterboxModelManager, ChatterboxModelRegistry](
@@ -105,148 +78,120 @@ if CHATTERBOX_AVAILABLE:
         model_registry=chatterbox_model_registry,
         task="text-to-speech",
     )
+# append self._chatterbox_executor to text_to_speech + all_executors (guard None)
 ```
-and append it (if not None) to both `text_to_speech` and `all_executors`.
-**That is the entire integration.** The dispatch is automatic via
-`can_handle_model` on `Executor`.
+Plus `pyproject.toml`: add optional group `[chatterbox]` → `chatterbox-tts` +
+`torch` (CPU index URL) so `CHATTERBOX_AVAILABLE` gates registration and the base
+image stays slim.
 
-### Deps: `pyproject.toml`
-Add `chatterbox-tts` (+ `torch` CPU wheel) to a **optional dependency group**
-(`[project.optional-dependencies] chatterbox = [...]`) so the base image stays
-light and `CHATTERBOX_AVAILABLE` gates registration — same as longregen does for
-pocket_tts/kokoro_pytorch.
+**That is the entire core integration.** Dispatch is automatic via
+`Executor.can_handle_model`.
 
 ---
 
-## 2. The cloning wrinkle: `SpeechRequest` has no voice-sample field
+## 3. Chatterbox's real API (verified from resemble-ai/chatterbox README, master)
 
-`SpeechHandler.handle_speech_request(request: SpeechRequest)` where
-`SpeechRequest = {model, voice, text, speed}`. **No field for a clone sample.**
-This is the one genuine design question. Three options, ranked:
+```python
+from chatterbox.tts import ChatterboxTTS          # base model, CPU-supported
+model = ChatterboxTTS.from_pretrained(device="cpu")           # explicit CPU
+wav   = model.generate(text, audio_prompt_path="ref.wav")     # ← THE clone call
+# presets (no clone): model.generate(text)
+# also: ChatterboxTurboTTS (350M, lower-latency) and ChatterboxMultilingualTTS (23+ langs)
+```
+`audio_prompt_path` is the clone-sample argument. This is the **only new line**
+relative to the pocket_tts scaffold — everything else (load, refcount, TTL,
+yielding `Audio` chunks) is inherited/copied.
 
-### Option A — `voice` as a reference id, samples stored server-side (simplest, recommended for v1)
-- Pre-register clone voices by uploading a sample once → stored under
-  `~/.cache/speaches/voices/<id>.wav` → listed as `ChatterboxModelVoice(id=<id>)`.
-- `voice` field is just the id; the executor loads the matching sample path.
-- **Zero protocol change.** Existing `/v1/audio/speech` + `/v1/audio/voices` work
-  unchanged; clones appear as normal voices in the UI dropdown (the speaches-ui
-  already lists per-model voices). The only new surface is a
-  `POST /v1/audio/voices` (upload) to register a clone.
-- This is exactly how Speaches already treats voices (Kokoro/Piper ship fixed
-  voices; we just add user-defined ones for Chatterbox).
+### Clone-voice registration (Option A — recommended)
+`SpeechRequest` is `{model, voice, text, speed}` — **no sample field by design.**
+Don't change the protocol. Instead: register clone samples *as voices*:
+- `POST /v1/audio/voices` (multipart) saves `~/.cache/speaches/voices/<id>.wav`.
+- `ChatterboxModelRegistry.list_local_models()` lists preset voices **plus** any
+  `*.wav` found in that dir as `ChatterboxModelVoice(id=<id>)`.
+- In `handle_speech_request`, if `request.voice` matches a registered clone id,
+  pass its path as `audio_prompt_path=...`; else `generate(text)` for presets.
+- **Zero protocol change.** Clones appear as normal voices in `/v1/models` → the
+  existing speaches-ui dropdown lists them automatically. UI only needs an upload
+  button.
 
-### Option B — extend `SpeechRequest` with optional `speaker_wav: Audio | None`
-- Thread a sample through each request. More flexible (one-shot clones) but
-  changes the shared protocol struct → touches every handler's signature and the
-  OpenAI-compat boundary. Bigger blast radius. Defer.
-
-### Option C — separate `/v1/audio/speech/clone` endpoint
-- Avoids touching the protocol but fragments the API. The UI would need a second
-  code path. Defer.
-
-**Pick A.** It keeps the OpenAI-compatible shape intact, makes clones first-class
-voices, and needs no speaches-ui changes beyond a "register voice" upload button.
-
----
-
-## 3. Phase 1 — Chatterbox executor (file-by-file)
-
-- [ ] **Fork** `speaches-ai/speaches` (or branch off `longregen/speaches` to start
-      from the optional-executor pattern + up-to-date deps). Branch `feat/chatterbox`.
-- [ ] **`pyproject.toml`**: add optional group `[chatterbox]` → `chatterbox-tts`,
-      `torch` (CPU index). Keep base image slim.
-- [ ] **`src/speaches/executors/chatterbox.py`** (~150 lines, model on
-      `kokoro_pytorch.py`):
-  - `SUPPORTED_MODELS = {"resemble-ai/chatterbox"}` (or the exact HF repo).
-  - `ChatterboxModelVoice(name, language?)` + `ChatterboxModel(Model)`.
-  - `ChatterboxModelRegistry(ModelRegistry)` — remote/local listing; voices
-    include the built-in preset voices **plus** any user-registered clone samples
-    discovered in `~/.cache/speaches/voices/`.
-  - `ChatterboxModelManager(BaseModelManager["ChatterboxTTS"]])`:
-    - `_load_fn`: `from chatterbox.tts import ChatterboxTTS; ChatterboxTTS.from_pretrained(device="cpu")`.
-    - `handle_speech_request`: resolve `voice` → if a registered clone id, load
-      its sample path and call `tts.generate(text, audio_prompt_voice=<path>)`;
-      else use a preset voice. `yield Audio(...)`.
-- [ ] **`src/speaches/executors/shared/registry.py`**: optional-import + register
-      in `ExecutorRegistry` (exact pattern from §1). ~10 lines.
-- [ ] **`src/speaches/config.py`**: (optional) add `chatterbox_device: Device = "auto"`
-      if you want `CHATTERBOX__DEVICE=cpu` override; else reuse `tts_model_ttl`.
-- [ ] **Clone registration endpoint**: `POST /v1/audio/voices` (multipart) → save
-      sample to `~/.cache/speaches/voices/<id>.wav`. Reuses the existing voice-listing
-      machinery so it shows in `/v1/models` · `voices[]` automatically.
-- [ ] **Docker**: `Dockerfile.chatterbox` (or compose override) installing the
-      optional group + CPU torch. Expect ~2–3 GB RAM loaded; pair with short
-      `TTS_MODEL_TTL=30`.
-- [ ] **Tests**: unit (generate non-empty bytes for a preset + a clone),
-      integration (`/v1/audio/speech` with chatterbox model), regression
-      (Kokoro/Piper unchanged).
+(Alternatives B/C — extend `SpeechRequest` with `speaker_wav`, or a separate
+`/v1/audio/speech/clone` — defer; they touch the OpenAI-compat boundary.)
 
 ---
 
-## 4. speaches-ui changes (small, only for clone registration)
+## 4. Phase 1 checklist (concrete, reuse-first)
 
-With Option A, the existing model+voice dropdowns **already work** for preset
-Chatterbox voices once the model is downloaded — no code change. The only
-addition is a UI to **register a clone voice**:
-- [ ] `src/components/speak-panel.tsx`: when selected model is a cloning model
-      (flag it: add `cloning: true` to the model type, or detect by id), show a
-      "Add voice from sample" file picker + name field.
-- [ ] `src/lib/client.ts`: `registerVoice(name, wavBlob)` → `POST /api/voices`
-      (multipart); new proxy route `src/routes/api/voices.ts`.
-- [ ] After upload, invalidate the models query → new voice appears in dropdown.
-
-Everything else (synthesis, audio player, download) is reused as-is.
-
----
-
-## 5. Phase 2 (optional, later) — GPT-SoVITS / XTTS v2
-
-Same one-file executor + registry registration. Pick by need:
-- **GPT-SoVITS v4** — top cloning quality, esp. CN/JP; ~real-time on Apple Silicon
-  CPU. Two weight files (GPT + SoVITS) → `ModelFiles` holds both.
-- **XTTS v2** — 17+ langs, official CPU support, CPML (personal-OK). The original
-  "gold standard" cloner.
-- **F5-TTS** — best prosody but 30–50× slower than realtime on CPU → offline/batch
-  only. Only worth it if a GPU appears.
+- [ ] Branch `feat/chatterbox` off **longregen@65de3b9** (`git remote add longregen …; fetch; checkout`).
+- [ ] `cp docs/reference/longregen-pocket_tts.py → src/speaches/executors/chatterbox.py`; rename symbols `PocketTTS*`→`Chatterbox*`.
+- [ ] Swap the library import: `from pocket_tts import TTSModel` → `from chatterbox.tts import ChatterboxTTS`.
+- [ ] `_load_fn`: `return ChatterboxTTS.from_pretrained(device="cpu")`.
+- [ ] `handle_speech_request`: replace the `get_state_for_audio_prompt`/`generate_audio_stream` block with `model.generate(request.text, audio_prompt_path=<clone path if any>)` → yield `Audio(...)`.
+- [ ] `list_local_models`: add directory scan of `~/.cache/speaches/voices/*.wav` → clone voices.
+- [ ] `pyproject.toml`: optional group `[chatterbox]` (`chatterbox-tts`, torch CPU).
+- [ ] `shared/registry.py`: copy the pocket_tts registration block, rename (Edit 2 above).
+- [ ] Clone endpoint: `POST /v1/audio/voices` multipart → save sample.
+- [ ] Docker `Dockerfile.chatterbox` (or compose override) installing the optional group. Expect ~2–3 GB RAM loaded → short `TTS_MODEL_TTL=30`.
+- [ ] Tests: preset gen, clone gen, regression (Kokoro/Piper unchanged).
+- [ ] Rebase onto upstream `speaches-ai/speaches@master`; open PR referencing #596.
 
 ---
 
-## 6. Effort & order
+## 5. speaches-ui changes (small — only the clone upload)
+
+Preset Chatterbox voices need **no UI change** (dropdowns already read
+`/v1/models` per-model voices). The only addition is a clone-registration UI:
+- [ ] `speak-panel.tsx`: when selected model is a cloning model (flag via model id
+      or a `cloning: true` field added to the type), show "Add voice from sample"
+      (file picker + name).
+- [ ] `lib/client.ts`: `registerVoice(name, wavBlob)` → `POST /api/voices`.
+- [ ] New proxy route `src/routes/api/voices.ts` (multipart passthrough).
+- [ ] Invalidate models query after upload → new voice appears.
+
+Synthesis/player/download are reused unchanged.
+
+---
+
+## 6. Phase 2 (optional) — GPT-SoVITS / XTTS v2
+
+Same copy-scaffold dance (use pocket_tts or kokoro_pytorch as the base):
+- **GPT-SoVITS v4** — top clone quality, CN/JP strong, ~real-time on Apple Silicon
+  CPU. Two weight files (GPT + SoVITS) → `ModelFiles` holds both paths.
+- **XTTS v2** — 17 langs, official CPU support, CPML (personal-OK), original gold standard.
+- **F5-TTS** — best prosody, but 30–50× slower than realtime on CPU → batch only.
+
+---
+
+## 7. Effort
 
 | Step | Effort | Deliverable |
 |---|---|---|
-| Branch off longregen/upstream + chatterbox deps + dev loop | 1h | boots, Kokoro/Piper still work |
-| `chatterbox.py` executor (registry + manager + handler) | 3–4h | preset voices synthesize via `/v1/audio/speech` |
-| Register in `shared/registry.py` (optional-import pattern) | 0.5h | model auto-dispatched |
-| Clone-voice registration endpoint + cache dir | 1–2h | upload sample → new voice |
-| Docker (CPU torch) + compose override | 1h | deployable |
-| speaches-ui: clone-sample upload UI | 1–2h | end-to-end clone from browser |
-| Tests (unit + integration + regression) | 2h | PR-ready |
-| **Phase 1 total** | **~10–13h** | **Chatterbox cloning live, PR-able** |
-
-Open the PR against `speaches-ai/speaches` referencing #596 — there's expressed
-demand and the maintainer is active again. Fall back to a published fork only if
-it stalls.
+| Branch off longregen + cp pocket_tts→chatterbox + rename + lib swap | 1h | compiles, registers |
+| `_load_fn` + `handle_speech_request` (the one clone call) + preset voices | 2h | `/v1/audio/speech` works w/ presets |
+| Clone-voice dir scan + `POST /v1/audio/voices` endpoint | 1–2h | upload sample → voice |
+| pyproject optional group + Dockerfile.chatterbox (CPU torch) | 1h | deployable |
+| speaches-ui clone-upload button + proxy route | 1–2h | end-to-end clone |
+| Tests + rebase + PR | 2h | PR-able against #596 |
+| **Phase 1 total** | **~8–11h** | **Chatterbox cloning live** |
 
 ---
 
-## 7. Reference file map (all read, all current)
+## 8. Why Chatterbox (not XTTS-first as the old plan said)
 
-**Upstream master** (`/tmp/speaches-upstream`):
-- `src/speaches/executors/shared/base_model_manager.py` — `SelfDisposingModel[T]`, `BaseModelManager[T]` (ABC)
-- `src/speaches/executors/shared/executor.py` — `Executor[Manager, Registry]`
-- `src/speaches/executors/shared/handler_protocol.py` — `SpeechRequest`, `SpeechHandler`
-- `src/speaches/executors/shared/registry.py` — `ExecutorRegistry` (the wiring point)
-- `src/speaches/executors/piper.py` / `kokoro.py` — concrete ONNX TTS executors
-- `src/speaches/config.py` — `tts_model_ttl`, `stt_model_ttl`, per-backend config
+| | XTTS v2 (old pick) | **Chatterbox** |
+|---|---|---|
+| Cloning | ✅ 3–6s sample | ✅ beats ElevenLabs (blind test) |
+| Languages | 17+ | **23+ (V3)** |
+| License | CPML (non-commercial) | **MIT** (permissive → clean PR) |
+| CPU | official CPU support | explicit `device="cpu"` |
+| Upstream demand | none | **requested (#596, #556)** |
+| Model family | one | base + Turbo (350M) + Nano + Multilingual |
 
-**longregen fork** (`/tmp/speaches-longregen`) — the torch/optional-import templates:
-- `src/speaches/executors/kokoro_pytorch.py` — **best torch-based TTS template** (151 lines)
-- `src/speaches/executors/pocket_tts.py` — cloning-capable torch TTS (203 lines)
-- `src/speaches/executors/shared/registry.py` — optional-import + conditional registration pattern
+---
 
-**dograh fork** (`/tmp/speaches-dograh`) — Voxtral cloning executor + vllm runtime:
-- `src/speaches/executors/voxtral.py` / `voxtral_mini.py`
+## 9. Source of truth for this plan
 
-**Relevant upstream issues/PRs**: #596, #556 (Chatterbox requests), #658 (FunASR
-backend PR — reference), #622 (dev resumed).
+Read the vendored files in `docs/reference/` — they are the actual code at the
+pinned SHAs (§0). If the forks drift later, those copies remain the reference.
+The clones live at `/tmp/speaches-{upstream,longregen,dograh}` only for this
+session; refresh with `git clone --depth 1` if you need live source.
+
