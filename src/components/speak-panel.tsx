@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Download, Upload, Volume2 } from 'lucide-react'
+import { Download, Mic, Square, Upload, Volume2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '#/components/ui/button'
@@ -20,10 +20,18 @@ export function SpeakPanel() {
   const [voice, setVoice] = useState('')
   const [input, setInput] = useState('')
 
-  // Voice-clone upload form state (only used when canClone).
+  // Voice-clone upload form state (only used when canClone). A sample can come
+  // from the file picker (File) OR the mic (Blob); both are Blobs.
   const [voiceName, setVoiceName] = useState('')
-  const [selectedSample, setSelectedSample] = useState<File | null>(null)
+  const [selectedSample, setSelectedSample] = useState<Blob | null>(null)
   const sampleInputRef = useRef<HTMLInputElement>(null)
+
+  // Mic recording state (mirrors TranscribePanel's MediaRecorder pattern).
+  const [recording, setRecording] = useState(false)
+  const [elapsed, setElapsed] = useState(0)
+  const mediaRef = useRef<MediaRecorder | null>(null)
+  const chunksRef = useRef<Blob[]>([])
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const audioUrlRef = useRef<string | null>(null)
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
@@ -53,10 +61,16 @@ export function SpeakPanel() {
     setVoice((current) => (voices.some((v) => v.id === current) ? current : first))
   }, [model])
 
-  // Revoke the previous object URL when it changes / on unmount.
+  // Clone-recording elapsed time, formatted mm:ss for the Stop button.
+  const cloneMm = String(Math.floor(elapsed / 60)).padStart(2, '0')
+  const cloneSs = String(elapsed % 60).padStart(2, '0')
+
+  // Revoke the previous object URL when it changes / on unmount; also stop the
+  // clone-recording timer if the panel unmounts mid-record.
   useEffect(() => {
     return () => {
       if (audioUrlRef.current) URL.revokeObjectURL(audioUrlRef.current)
+      stopCloneTimer()
     }
   }, [])
 
@@ -77,9 +91,13 @@ export function SpeakPanel() {
 
   const uploadVoice = useMutation({
     mutationFn: () => {
-      if (!selectedSample) throw new Error('Choose a sample file first')
+      if (!selectedSample) throw new Error('Record or choose a sample first')
       if (!voiceName.trim()) throw new Error('Give the voice a name first')
-      return registerVoice(voiceName.trim(), selectedSample)
+      // A recorded Blob has no filename; supply one so the multipart upload
+      // gets a .wav hint. Files keep their own name.
+      return registerVoice(voiceName.trim(), selectedSample, {
+        filename: 'voice.wav',
+      })
     },
     onSuccess: () => {
       toast.success('Voice added')
@@ -91,6 +109,49 @@ export function SpeakPanel() {
     },
     onError: (e: Error) => toast.error(e.message),
   })
+
+  function stopCloneTimer() {
+    if (timerRef.current) {
+      clearInterval(timerRef.current)
+      timerRef.current = null
+    }
+  }
+
+  async function startCloneRecording() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const rec = new MediaRecorder(stream)
+      chunksRef.current = []
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data)
+      }
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop())
+        const blob = new Blob(chunksRef.current, {
+          type: rec.mimeType || 'audio/webm',
+        })
+        if (blob.size > 0) {
+          setSelectedSample(blob)
+          // Clear any prior file-picker selection so the blob is the source.
+          if (sampleInputRef.current) sampleInputRef.current.value = ''
+        }
+      }
+      rec.start()
+      mediaRef.current = rec
+      setRecording(true)
+      setElapsed(0)
+      timerRef.current = setInterval(() => setElapsed((s) => s + 1), 1000)
+    } catch {
+      toast.error('Microphone permission denied or unavailable')
+    }
+  }
+
+  function stopCloneRecording() {
+    mediaRef.current?.stop()
+    mediaRef.current = null
+    setRecording(false)
+    stopCloneTimer()
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -132,35 +193,68 @@ export function SpeakPanel() {
         </div>
       </div>
 
-      {/* Voice clone sample upload (cloning-capable models only) */}
+      {/* Voice clone sample upload (cloning-capable models only). */}
       {canClone ? (
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="tts-clone-name">Add voice from sample</Label>
+        <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+          <Label>Add voice from sample</Label>
+          {/* Name — reusable identity for the new voice. */}
+          <Input
+            value={voiceName}
+            onChange={(e) => setVoiceName(e.target.value)}
+            placeholder="Voice name (lowercase, e.g. narrator)"
+            className="max-w-sm"
+          />
+          {/* Capture source: mic or file. */}
           <div className="flex flex-wrap items-center gap-2">
-            <Input
-              id="tts-clone-name"
-              value={voiceName}
-              onChange={(e) => setVoiceName(e.target.value)}
-              placeholder="Voice name (lowercase, e.g. my-voice)"
-              className="min-w-40 flex-1"
-            />
+            {recording ? (
+              <Button variant="destructive" onClick={stopCloneRecording}>
+                <Square className="size-4" /> Stop · {cloneMm}:{cloneSs}
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                onClick={startCloneRecording}
+                disabled={uploadVoice.isPending}
+              >
+                <Mic className="size-4" /> Record from mic
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              onClick={() => sampleInputRef.current?.click()}
+              disabled={recording || uploadVoice.isPending}
+            >
+              <Upload className="size-4" /> Upload file
+            </Button>
             <input
               ref={sampleInputRef}
               type="file"
-              accept="audio/wav,.wav"
+              accept="audio/*,.wav"
+              className="hidden"
               onChange={(e) => setSelectedSample(e.target.files?.[0] ?? null)}
-              className="text-sm text-muted-foreground file:mr-2 file:rounded-md file:border file:border-input file:bg-transparent file:px-2 file:py-1"
             />
-            <Button
-              onClick={() => uploadVoice.mutate()}
-              disabled={
-                uploadVoice.isPending || !selectedSample || !voiceName.trim()
-              }
-            >
-              <Upload className="size-4" />
-              {uploadVoice.isPending ? 'Adding…' : 'Add voice'}
-            </Button>
           </div>
+          {/* Status of the captured sample. */}
+          {selectedSample ? (
+            <span className="text-sm text-muted-foreground">
+              Sample ready:{' '}
+              {selectedSample instanceof File
+                ? selectedSample.name
+                : 'mic recording'}{' '}
+              ({(selectedSample.size / 1024).toFixed(0)} KB)
+            </span>
+          ) : recording ? (
+            <span className="text-sm text-muted-foreground">Recording…</span>
+          ) : null}
+          <Button
+            onClick={() => uploadVoice.mutate()}
+            disabled={
+              uploadVoice.isPending || !selectedSample || !voiceName.trim()}
+            className="max-w-fit"
+          >
+            <Upload className="size-4" />
+            {uploadVoice.isPending ? 'Adding…' : 'Add voice'}
+          </Button>
         </div>
       ) : null}
 
