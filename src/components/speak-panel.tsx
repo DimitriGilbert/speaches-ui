@@ -7,7 +7,7 @@ import { Button } from '#/components/ui/button'
 import { Textarea } from '#/components/ui/textarea'
 import { Label } from '#/components/ui/label'
 import { ModelSelect } from '#/components/model-select'
-import { useModels, defaults } from '#/hooks/use-speaches'
+import { useModels } from '#/hooks/use-speaches'
 import { postSpeak } from '#/lib/client'
 
 /** A few well-known Kokoro voices for the picker; Speaches accepts any id. */
@@ -15,8 +15,8 @@ const COMMON_VOICES = ['af_heart', 'af_bella', 'am_adam', 'bf_emma', 'bm_george'
 
 export function SpeakPanel() {
   const models = useModels()
-  const [model, setModel] = useState(defaults.ttsModel ?? '')
-  const [voice, setVoice] = useState(defaults.ttsVoice ?? 'af_heart')
+  const [model, setModel] = useState('')
+  const [voice, setVoice] = useState('af_heart')
   const [input, setInput] = useState('')
 
   const audioUrlRef = useRef<string | null>(null)

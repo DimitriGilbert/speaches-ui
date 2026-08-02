@@ -7,7 +7,7 @@ import { Button } from '#/components/ui/button'
 import { Textarea } from '#/components/ui/textarea'
 import { Label } from '#/components/ui/label'
 import { ModelSelect } from '#/components/model-select'
-import { useModels, defaults } from '#/hooks/use-speaches'
+import { useModels } from '#/hooks/use-speaches'
 import { postTranscribe } from '#/lib/client'
 
 /**
@@ -16,7 +16,7 @@ import { postTranscribe } from '#/lib/client'
  */
 export function TranscribePanel() {
   const models = useModels()
-  const [model, setModel] = useState(defaults.sttModel ?? '')
+  const [model, setModel] = useState('')
   const [language, setLanguage] = useState('')
   const [text, setText] = useState('')
   const [copied, setCopied] = useState(false)

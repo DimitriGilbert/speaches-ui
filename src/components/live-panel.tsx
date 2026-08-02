@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '#/components/ui/button'
 import { Label } from '#/components/ui/label'
 import { ModelSelect } from '#/components/model-select'
-import { useModels, defaults } from '#/hooks/use-speaches'
+import { useModels } from '#/hooks/use-speaches'
 import { fetchRealtimeUrl } from '#/lib/client'
 
 /**
@@ -23,7 +23,7 @@ import { fetchRealtimeUrl } from '#/lib/client'
  */
 export function LivePanel() {
   const models = useModels()
-  const [model, setModel] = useState(defaults.sttModel ?? '')
+  const [model, setModel] = useState('')
   const [language, setLanguage] = useState('')
   const [transcript, setTranscript] = useState('')
   const [partial, setPartial] = useState('')
