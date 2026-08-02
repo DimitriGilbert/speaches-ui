@@ -72,6 +72,34 @@ export async function postTranscribe(
   return body as TranscriptionResponse
 }
 
+/** Response from POST /api/voices (clone-sample registration). */
+export interface CreatedVoice {
+  id: string
+  name: string
+  path: string
+}
+
+/**
+ * POST /api/voices — register a voice-cloning sample via our proxy.
+ *
+ * Returns the new voice id; callers should invalidate ['models'] so the
+ * new voice appears under cloning-capable models in the dropdown.
+ */
+export async function registerVoice(
+  name: string,
+  wavBlob: Blob,
+  opts: { filename?: string } = {},
+): Promise<CreatedVoice> {
+  const form = new FormData()
+  form.append('file', wavBlob, opts.filename ?? 'voice.wav')
+  form.append('name', name)
+
+  const res = await fetch('/api/voices', { method: 'POST', body: form })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(body.error ?? `voice upload failed (${res.status})`)
+  return body as CreatedVoice
+}
+
 /**
  * POST /api/speak — returns synthesized audio as an object URL ready for an
  * <audio> element. Caller is responsible for revoking the URL.

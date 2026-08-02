@@ -101,6 +101,40 @@ export async function transcribe(
   return (await res.json()) as TranscriptionResult
 }
 
+/** Response from POST /v1/audio/voices (clone-sample registration). */
+export interface CreatedVoice {
+  id: string
+  name: string
+  path: string
+}
+
+/**
+ * POST /v1/audio/voices — register a voice-cloning sample.
+ *
+ * Uploads a wav sample; the backend saves it and it appears as a voice
+ * under cloning-capable models (e.g. chatterbox) in /v1/models.
+ *
+ * @param file the wav sample blob
+ * @param name the voice id (lowercase letters, digits, hyphen, underscore)
+ * @param filename filename hint for the multipart upload
+ */
+export async function createVoice(
+  file: Blob,
+  name: string,
+  filename = 'voice.wav',
+): Promise<CreatedVoice> {
+  const form = new FormData()
+  form.append('file', file, filename)
+  form.append('name', name)
+
+  const res = await fetch(`${speachesBaseUrl}/v1/audio/voices`, {
+    method: 'POST',
+    body: form,
+  })
+  if (!res.ok) await parseError(res)
+  return (await res.json()) as CreatedVoice
+}
+
 /**
  * POST /v1/audio/speech — synthesize speech from text.
  *
