@@ -148,17 +148,3 @@ export function realtimeWsUrl(opts: {
   if (opts.language) params.set('language', opts.language)
   return `${speachesBaseUrl.replace(/^http/, 'ws')}/v1/realtime?${params}`
 }
-
-/** True if a value looks like a Speaches model id for the given task. */
-export function isTaskModel(
-  m: SpeachesModel,
-  task: 'automatic-speech-recognition' | 'text-to-speech',
-): boolean {
-  if (m.task === task) return true
-  // Fallback heuristics when Speaches omits `task`: whisper/distil → STT,
-  // kokoro/piper → TTS.
-  const id = m.id.toLowerCase()
-  if (task === 'automatic-speech-recognition')
-    return /whisper|parakeet|distil|canary|voxrex/.test(id)
-  return /kokoro|piper|xtts|speech/.test(id)
-}

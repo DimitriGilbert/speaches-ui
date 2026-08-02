@@ -7,7 +7,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { fetchHealth, fetchModels } from '#/lib/client'
 import type { ModelListItem } from '#/lib/client'
-import { isTaskModel } from '#/lib/speaches'
+import { isTaskModel } from '#/lib/models'
 
 /** Server health, polled every 10s for the header badge. */
 export function useHealth() {
