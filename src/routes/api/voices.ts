@@ -2,7 +2,18 @@ import { createFileRoute } from '@tanstack/react-router'
 import { createVoice, SpeachesError } from '#/lib/speaches'
 
 async function handler({ request }: { request: Request }) {
-  const form = await request.formData()
+  // request.formData() throws if the content-type isn't multipart/form-data
+  // (e.g. an empty or JSON body) — catch that and return a clean 400 rather
+  // than letting it bubble up as an unhandled 500.
+  let form: FormData
+  try {
+    form = await request.formData()
+  } catch {
+    return Response.json(
+      { error: 'expected multipart/form-data with file + name fields' },
+      { status: 400 },
+    )
+  }
   const file = form.get('file')
   const name = form.get('name')
 
